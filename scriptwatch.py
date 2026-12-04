@@ -803,9 +803,42 @@ class Monitor(object):
         except Exception:
             return "[]"
 
+    # -- heartbeat lifecycle ----------------------------------------------
+    def _refresh_heartbeat(self):
+        # An explicit --heartbeat path is pinned for the monitor lifetime.
+        # Auto-discovery remains live so ScriptWatch can start before the
+        # instrumented ExtendScript job and attach when its heartbeat appears.
+        self.hb.poll()
+        if self.args.heartbeat:
+            return
+
+        candidate, _ = discover_heartbeat(self.dir, self.args.stall)
+        if not candidate:
+            return
+
+        current = self.hb.path
+        candidate_key = os.path.normcase(os.path.abspath(candidate))
+        current_key = (os.path.normcase(os.path.abspath(current))
+                       if current else None)
+        if candidate_key == current_key:
+            return
+
+        current_status = str(self.hb.get("status", "")).upper()
+        current_age = self.hb.age
+        may_switch = (
+            not current
+            or not self.hb.ever_seen
+            or current_status in TERMINAL_STATUSES
+            or current_age is None
+            or current_age > self.args.stall
+        )
+        if may_switch:
+            self.hb = Heartbeat(candidate)
+            self.hb.poll()
+
     # -- main loop ---------------------------------------------------------
     def tick(self):
-        self.hb.poll()
+        self._refresh_heartbeat()
         proc = self.probe.sample()
         if proc is None:
             return None

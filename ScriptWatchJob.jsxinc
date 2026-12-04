@@ -77,7 +77,7 @@ var ScriptWatchJob = (function () {
         this.errors = [];
         this.checkpointEvery = (typeof opts.checkpointEvery === "number") ? opts.checkpointEvery : 25;
         this.gcOnCheckpoint = opts.gcOnCheckpoint !== false;
-        this.contract = this.tool + " · harness " + VERSION;
+        this.contract = this.tool + " | harness " + VERSION;
         this.live = false;
 
         if (!available()) { return; }
@@ -104,7 +104,7 @@ var ScriptWatchJob = (function () {
     Session.prototype.step = function (label) {
         this.index += 1;
         if (this.live && label !== undefined) {
-            try { ScriptWatch.note(this.contract + " · " + label); } catch (e) {}
+            try { ScriptWatch.note(this.contract + " | " + label); } catch (e) {}
         }
         return this.index;
     };
@@ -141,7 +141,7 @@ var ScriptWatchJob = (function () {
         if (!this.live) { return; }
         try {
             ScriptWatch.note(this.contract +
-                             (text !== undefined && text !== "" ? " · " + text : ""));
+                             (text !== undefined && text !== "" ? " | " + text : ""));
         } catch (e) {}
     };
 
@@ -180,7 +180,7 @@ var ScriptWatchJob = (function () {
         try {
             ScriptWatch.finish(status || "DONE",
                                this.contract +
-                               (note !== undefined && note !== "" ? " · " + note : ""));
+                               (note !== undefined && note !== "" ? " | " + note : ""));
         } catch (e) {}
         this.live = false;
         return this.summary();

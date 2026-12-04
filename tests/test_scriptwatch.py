@@ -61,6 +61,51 @@ class ScriptWatchCollectorCanary(unittest.TestCase):
             self.assertEqual(os.path.normcase(found), os.path.normcase(recent))
             self.assertEqual(skipped, [])
 
+    def test_runtime_discovery_attaches_heartbeat_created_after_monitor_start(self):
+        with tempfile.TemporaryDirectory() as td:
+            class Args:
+                heartbeat = None
+                stall = 180
+
+            monitor = object.__new__(scriptwatch.Monitor)
+            monitor.args = Args()
+            monitor.dir = td
+            monitor.hb = scriptwatch.Heartbeat(None)
+
+            live = self.write_hb(td, "late.json", "RUNNING", age=0)
+            monitor._refresh_heartbeat()
+
+            self.assertEqual(os.path.normcase(monitor.hb.path),
+                             os.path.normcase(live))
+            self.assertTrue(monitor.hb.ever_seen)
+            self.assertEqual(monitor.hb.get("status"), "RUNNING")
+
+    def test_runtime_discovery_rolls_from_finished_job_to_new_job(self):
+        with tempfile.TemporaryDirectory() as td:
+            class Args:
+                heartbeat = None
+                stall = 180
+
+            first = self.write_hb(td, "first.json", "RUNNING", age=2)
+            monitor = object.__new__(scriptwatch.Monitor)
+            monitor.args = Args()
+            monitor.dir = td
+            monitor.hb = scriptwatch.Heartbeat(first)
+            monitor.hb.poll()
+
+            Path(first).write_text(
+                '{"job":"Canary","target":2,"total":2,"status":"DONE"}',
+                encoding="utf-8")
+            old_stamp = time.time() - 1
+            os.utime(first, (old_stamp, old_stamp))
+            second = self.write_hb(td, "second.json", "RUNNING", age=0)
+
+            monitor._refresh_heartbeat()
+
+            self.assertEqual(os.path.normcase(monitor.hb.path),
+                             os.path.normcase(second))
+            self.assertEqual(monitor.hb.get("status"), "RUNNING")
+
     def test_csv_contract_has_no_duplicate_columns(self):
         self.assertEqual(len(scriptwatch.CSV_COLUMNS), len(set(scriptwatch.CSV_COLUMNS)))
         for required in (
@@ -105,7 +150,7 @@ class DashboardContractCanary(unittest.TestCase):
                     "rate_per_min": 12.0, "eta": 40.0, "checkpoint": 0,
                     "heartbeat_age": 1.0, "heartbeat_path": "canary.json",
                     "heartbeat_seen": True, "writes": 3, "host": "HOST",
-                    "heartbeat_note": "NormalFix · harness 1.2",
+                    "heartbeat_note": "NormalFix | harness 1.2",
                     "tool": "NormalFix", "tool_version": "canary",
                     "harness_version": "1.2", "heartbeat_schema": "1.2",
                     "job_mode": "collection",
